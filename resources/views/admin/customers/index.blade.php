@@ -108,41 +108,91 @@
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 text-xs">
-                    @forelse($transactions as $trx)
-                    <tr class="hover:bg-blue-50 transition group">
-                        <td class="p-3 font-mono font-bold text-primary border-r">{{ $trx->no_nota ?? '-' }}</td>
-                        <td class="p-3 font-bold text-gray-700 border-r">{{ $trx->customer_name ?? '-' }}</td>
-                        <td class="p-3 border-r">
-                            @if($trx->customer_identity_no)
-                                <span class="bg-gray-100 text-gray-600 px-1.5 py-0.5 rounded border border-gray-300 text-[10px]">{{ $trx->customer_id_type }}</span>
-                                <span class="block mt-1 font-mono text-gray-500">{{ $trx->customer_identity_no }}</span>
+                    {{-- LOOPING GROUP (Berdasarkan No Nota) --}}
+                    @forelse($transactions as $noNota => $groupItems)
+                        @php
+                            // Ambil data nasabah dari item pertama di group ini
+                            // (Karena Nama, Alamat, dll pasti sama dalam 1 nota)
+                            $header = $groupItems->first();
+                            
+                            // Hitung Total IDR gabungan semua item
+                            $grandTotalIDR = $groupItems->sum('total_idr');
+                        @endphp
+
+                    <tr class="hover:bg-blue-50 transition group align-top">
+                        {{-- 1. No Nota --}}
+                        <td class="p-3 font-mono font-bold text-primary border-r align-top">
+                            {{ $noNota ?: 'TANPA-NOTA' }}
+                            <div class="text-[9px] text-gray-400 mt-1 font-normal">
+                                {{ $header->created_at->format('H:i') }} WIB
+                            </div>
+                        </td>
+
+                        {{-- 2. Nama Lengkap --}}
+                        <td class="p-3 font-bold text-gray-700 border-r align-top">
+                            {{ $header->customer_name ?? '-' }}
+                        </td>
+
+                        {{-- 3. Identitas --}}
+                        <td class="p-3 border-r align-top">
+                            @if($header->customer_identity_no)
+                                <span class="bg-gray-100 text-gray-600 px-1.5 py-0.5 rounded border border-gray-300 text-[10px]">{{ $header->customer_id_type }}</span>
+                                <span class="block mt-1 font-mono text-gray-500">{{ $header->customer_identity_no }}</span>
                             @else
                                 <span class="text-gray-300">-</span>
                             @endif
                         </td>
-                        <td class="p-3 text-gray-500 truncate max-w-[150px] border-r" title="{{ $trx->customer_address }}">{{ $trx->customer_address ?? '-' }}</td>
-                        <td class="p-3 text-center border-r">
-                            <span class="font-bold px-2 py-1 rounded {{ $trx->type == 'buy' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700' }}">{{ $trx->currency }}</span>
-                            <span class="block text-[9px] mt-1 uppercase text-gray-400">{{ $trx->type == 'buy' ? 'Beli' : 'Jual' }}</span>
+
+                        {{-- 4. Alamat --}}
+                        <td class="p-3 text-gray-500 truncate max-w-[150px] border-r align-top" title="{{ $header->customer_address }}">
+                            {{ $header->customer_address ?? '-' }}
                         </td>
-                        <td class="p-3 text-right font-mono text-gray-700 border-r">{{ number_format($trx->amount_foreign) }}</td>
-                        <td class="p-3 text-right font-mono font-bold text-gray-800 border-r bg-yellow-50/50">Rp {{ number_format($trx->total_idr) }}</td>
+
+                        {{-- 5. Valas & Nominal (Melakukan Looping Item di dalam Kolom) --}}
+                        <td class="p-3 border-r align-top" colspan="2">
+                            <div class="flex flex-col gap-1">
+                                @foreach($groupItems as $item)
+                                <div class="flex justify-between items-center border-b border-gray-100 pb-1 last:border-0 last:pb-0">
+                                    <div class="flex items-center gap-2">
+                                        <span class="font-bold px-1.5 py-0.5 rounded text-[10px] {{ $item->type == 'buy' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700' }}">
+                                            {{ $item->currency }}
+                                        </span>
+                                        <span class="text-[9px] uppercase text-gray-400">{{ $item->type == 'buy' ? 'Beli' : 'Jual' }}</span>
+                                    </div>
+                                    <div class="font-mono font-bold text-gray-600">
+                                        {{ number_format($item->amount_foreign) }}
+                                    </div>
+                                </div>
+                                @endforeach
+                            </div>
+                        </td>
+
+                        {{-- 6. Total (IDR) --}}
+                        <td class="p-3 text-right font-mono font-bold text-gray-800 border-r bg-yellow-50/50 align-top">
+                            Rp {{ number_format($grandTotalIDR) }}
+                            @if($groupItems->count() > 1)
+                                <div class="text-[9px] text-gray-400 mt-1 font-normal italic">
+                                    ({{ $groupItems->count() }} item valas)
+                                </div>
+                            @endif
+                        </td>
                         
-                        <td class="p-3 text-center">
+                        {{-- 7. Aksi --}}
+                        <td class="p-3 text-center align-top">
                             <div class="flex justify-center items-center gap-2">
                                 {{-- TOMBOL LTKM --}}
-                                <button onclick="openLTKMModal('{{ $trx->customer_name }}', '{{ $trx->customer_identity_no }}')" 
+                                <button onclick="openLTKMModal('{{ $header->customer_name }}', '{{ $header->customer_identity_no }}')" 
                                         class="bg-yellow-100 text-yellow-600 p-1.5 rounded hover:bg-yellow-500 hover:text-white transition" 
                                         title="Lapor LTKM">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
                                 </button>
 
-                                {{-- TOMBOL HAPUS (POPUP KONFIRMASI) --}}
+                                {{-- TOMBOL HAPUS (MENGGUNAKAN ID SALAH SATU ITEM, TAPI DI CONTROLLER AKAN DIHAPUS SEMUA) --}}
                                 @if(Auth::user()->role == 'admin')
                                 <button 
-                                    @click="deleteModalOpen = true; deleteUrl = '{{ route('keuangan.nasabah.destroy', $trx->id) }}'"
+                                    @click="deleteModalOpen = true; deleteUrl = '{{ route('keuangan.nasabah.destroy', $header->id) }}'"
                                     class="bg-red-100 text-red-600 p-1.5 rounded hover:bg-red-600 hover:text-white transition" 
-                                    title="Hapus Data">
+                                    title="Hapus Seluruh Nota Ini">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
                                 </button>
                                 @endif
@@ -151,7 +201,7 @@
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="10" class="p-8 text-center text-gray-400">
+                        <td colspan="8" class="p-8 text-center text-gray-400">
                             <p>Tidak ada transaksi nasabah pada tanggal ini.</p>
                         </td>
                     </tr>

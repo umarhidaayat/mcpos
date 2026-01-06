@@ -18,10 +18,11 @@ class User extends Authenticatable
      */
     protected $fillable = [
         'name',
-        'username', // <--- WAJIB DITAMBAHKAN
+        'username', 
         'email',
         'password',
-        'role',     // <--- WAJIB DITAMBAHKAN
+        'role',     
+        'branch_id', // Tambahkan ini sekalian jaga-jaga kalau ada update profil
     ];
 
     /**
@@ -56,9 +57,11 @@ class User extends Authenticatable
         return $this->belongsToMany(Branch::class, 'branch_user');
     }
 
+    // --- TAMBAHAN PENTING (YANG BIKIN ERROR) ---
+    
     /**
-     * Relasi ke Transaksi (One-to-Many)
-     * Penambahan ini memperbaiki error: Call to undefined method
+     * Relasi ke Transaksi
+     * Agar Admin bisa memfilter transaksi berdasarkan User
      */
     public function transactions()
     {

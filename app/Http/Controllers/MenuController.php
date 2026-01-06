@@ -40,26 +40,33 @@ class MenuController extends Controller
             }
         }
 
-        $activeCashiers = [];
+        // Filter user_id (Kasir tertentu)
         $userId = $request->input('user_id');
-
-        if ($user->role === 'admin') {
-            $activeCashiersQuery = Transaction::select('user_id')->distinct()->whereDate('created_at', $filterDate);
-            if ($request->input('branch_id')) {
-                $activeCashiersQuery->where('branch_id', $request->input('branch_id'));
-            }
-            $activeCashierIds = $activeCashiersQuery->pluck('user_id');
-            $activeCashiers = User::whereIn('id', $activeCashierIds)->get();
-
-            if ($userId) {
-                $query->where('user_id', $userId);
-            }
+        if ($user->role === 'admin' && $userId) {
+            $query->where('user_id', $userId);
         }
 
-        $transactions = $query->get();
+        // --- UPDATE PENTING DI SINI ---
+        // Kita ambil datanya, lalu Grouping berdasarkan No Nota
+        // Agar di tampilan nanti 1 Nota = 1 Baris
+        $rawTransactions = $query->get();
+        $transactions = $rawTransactions->groupBy('no_nota');
+
+        // Logic Filter Dropdown Kasir (Sama seperti sebelumnya)
+        $activeCashiers = [];
+        if ($user->role === 'admin') {
+            $activeCashierIds = Transaction::whereDate('created_at', $filterDate)
+                                ->when($request->branch_id, function($q) use ($request) {
+                                    return $q->where('branch_id', $request->branch_id);
+                                })
+                                ->pluck('user_id')
+                                ->unique();
+            $activeCashiers = User::whereIn('id', $activeCashierIds)->get();
+        }
+
         $branchId = $request->input('branch_id'); 
 
-        return view('admin.customers.index', compact('transactions', 'filterDate', 'branches', 'branchId', 'activeCashiers', 'userId'));
+        return view('admin.customers.index', compact('transactions', 'filterDate', 'branches', 'branchId', 'activeCashiers', 'userId', 'rawTransactions'));
     }
 
     // ==========================================
@@ -308,7 +315,7 @@ class MenuController extends Controller
     }
 
     // ==========================================
-    // 4. HAPUS DATA NASABAH (Hanya Admin)
+    // 4. HAPUS DATA NASABAH (UPDATE: HAPUS PER NOTA)
     // ==========================================
     public function destroy($id)
     {
@@ -322,7 +329,11 @@ class MenuController extends Controller
             return back()->with('error', 'Data tidak ditemukan.');
         }
 
-        $transaction->delete();
-        return back()->with('success', 'Data transaksi nasabah berhasil dihapus.');
+        // UPDATE: Hapus SEMUA item dengan No Nota yang sama
+        // Agar tidak ada data "yatim" yang tertinggal
+        $count = Transaction::where('no_nota', $transaction->no_nota)->count();
+        Transaction::where('no_nota', $transaction->no_nota)->delete();
+
+        return back()->with('success', "Data transaksi berhasil dihapus ({$count} item dalam nota ini dibersihkan).");
     }
 }

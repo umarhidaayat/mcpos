@@ -87,8 +87,8 @@ class TransactionController extends Controller
         return view('cashier.transactions.index', compact('currencies', 'sessionData', 'todayTransactions', 'existingCustomers'));
     }
 
-    /**
-     * Proses Simpan Transaksi (Multi Item) + AUTO JURNAL
+   /**
+     * PROSES SIMPAN TRANSAKSI (PERBAIKAN LOGIC)
      */
     public function store(Request $request)
     {
@@ -100,16 +100,15 @@ class TransactionController extends Controller
             'items.*.rate' => 'required|numeric|min:1',
             'items.*.type' => 'required|in:buy,sell',
             
-            // Data Nasabah (Wajib untuk regulasi)
+            // Data Nasabah
             'customer_name' => 'required|string',
             'customer_identity_no' => 'required|string',
             'source_of_funds' => 'required|string',
             'transaction_purpose' => 'required|string',
         ]);
 
-        // 2. CEK DTTOT (DATABASE TERORIS)
+        // 2. CEK DTTOT
         $dttotMatch = DttotList::where('name', 'LIKE', '%'.$request->customer_name.'%')->first();
-        
         if ($dttotMatch) {
             return back()->with('dttot_block', [
                 'name' => $request->customer_name,
@@ -118,8 +117,18 @@ class TransactionController extends Controller
             ])->withInput();
         }
 
-        // 3. Generate Kode Transaksi Satu untuk Semua Item
-        $trxCode = 'TRX-' . strtoupper(Str::random(6));
+        // ====================================================================
+        // PERBAIKAN DI SINI:
+        // ====================================================================
+        
+        // A. Generate "NO NOTA" (Satu Nota untuk Banyak Item)
+        // Jika user tidak isi manual, kita buatkan otomatis sekali saja di luar loop
+        $fixedNota = $request->no_nota;
+        if (!$fixedNota) {
+            // Contoh format Nota: INV-TAHUNBULANTANGGAL-RANDOM (INV-20250106-X9A)
+            $fixedNota = 'INV-' . date('Ymd') . '-' . strtoupper(Str::random(4));
+        }
+
         $sessionData = session('cashier_session');
 
         DB::beginTransaction();
@@ -127,12 +136,21 @@ class TransactionController extends Controller
             $totalIDRAll = 0;
 
             foreach ($request->items as $item) {
+                // B. Generate "KODE TRANSAKSI UNIK" (Per Baris Item)
+                // Ini digenerate DI DALAM LOOP agar setiap baris punya ID unik untuk Jurnal
+                $uniqueTrxCode = 'TRX-' . strtoupper(Str::random(8));
+
                 $totalIDR = $item['amount_foreign'] * $item['rate'];
                 $totalIDRAll += $totalIDR;
 
-                // A. Simpan Data Transaksi (Untuk Kasir)
+                // C. Simpan Data Transaksi
                 $transaction = Transaction::create([
-                    'transaction_code' => $trxCode,
+                    // Gunakan kode unik ini untuk sistem internal/jurnal
+                    'transaction_code' => $uniqueTrxCode, 
+                    
+                    // Gunakan No Nota yang sama untuk semua item ini (agar nanti bisa dikelompokkan saat cetak)
+                    'no_nota' => $fixedNota, 
+
                     'branch_id' => $sessionData['branch_id'],
                     'user_id' => Auth::id(),
                     'cashier_session_id' => $sessionData['id'],
@@ -144,7 +162,6 @@ class TransactionController extends Controller
                     'total_idr' => $totalIDR,
 
                     // Data Nasabah
-                    'no_nota' => $request->no_nota ?? $trxCode,
                     'customer_name' => strtoupper($request->customer_name),
                     'customer_identity_no' => $request->customer_identity_no,
                     'customer_id_type' => $request->customer_id_type,
@@ -155,19 +172,20 @@ class TransactionController extends Controller
                     'transaction_purpose' => $request->transaction_purpose,
                 ]);
 
-                // B. Simpan Jurnal Akuntansi (Untuk Laporan Keuangan)
-                // Service ini otomatis mencatat Debit/Kredit sesuai jenis transaksi
+                // D. Simpan Jurnal Akuntansi
+                // Sekarang aman, karena $transaction->transaction_code selalu unik setiap putaran loop
                 AccountingService::recordTransaction($transaction);
             }
 
             DB::commit();
 
             return redirect()->route('transaction.index')
-                             ->with('transaction_success', 'Transaksi Berhasil Disimpan & Dijurnalkan. Total: Rp ' . number_format($totalIDRAll));
+                             ->with('transaction_success', 'Transaksi Berhasil. Total: Rp ' . number_format($totalIDRAll) . '. No Nota: ' . $fixedNota);
 
         } catch (\Exception $e) {
             DB::rollBack();
-            return back()->withErrors(['msg' => 'Terjadi kesalahan sistem: ' . $e->getMessage()])->withInput();
+            // Tampilkan error lengkap untuk debugging jika masih ada masalah
+            return back()->withErrors(['msg' => 'Gagal Menyimpan: ' . $e->getMessage()])->withInput();
         }
     }
 
