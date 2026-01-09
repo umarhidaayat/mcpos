@@ -47,12 +47,12 @@ class CashierController extends Controller
         } else {
             // BUAT SESI BARU
             // Baris 'start_cash' telah dihapus karena kolomnya tidak ada di database
-            $session = CashierSession::create([
-                'user_id'    => Auth::id(),
-                'branch_id'  => $branch->id,
-                'shift'      => 'AUTO', // Pastikan menggunakan tanda kutip ' '
+            CashierSession::create([
+                'user_id' => $user_id,
+                'branch_id' => $branch_id,
+                'start_cash' => $request->start_cash,
                 'start_time' => now(),
-                'status'     => 'active'
+                'status' => 'active',
             ]);
         }
 

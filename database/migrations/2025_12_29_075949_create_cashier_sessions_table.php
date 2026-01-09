@@ -14,25 +14,17 @@ return new class extends Migration
         Schema::create('cashier_sessions', function (Blueprint $table) {
             $table->id();
             
-            // Siapa kasirnya?
+            // Relasi
             $table->foreignId('user_id')->constrained()->onDelete('cascade');
-            
-            // Di kantor mana?
             $table->foreignId('branch_id')->constrained()->onDelete('cascade');
             
-            // Shift apa?
-            // UBAH DISINI: Dari enum menjadi string agar bisa menerima "AUTO"
-            $table->string('shift'); 
+            // Hapus $table->enum('shift', ...) dan ganti dengan start_cash
+            $table->decimal('start_cash', 15, 2)->default(0); 
             
-            // Kapan mulai?
             $table->dateTime('start_time');
-            
-            // Kapan selesai? (Nullable karena saat baru mulai, ini masih kosong)
             $table->dateTime('end_time')->nullable();
             
-            // Status: aktif / selesai
             $table->enum('status', ['active', 'closed'])->default('active');
-
             $table->timestamps();
         });
     }

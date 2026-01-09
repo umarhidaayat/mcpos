@@ -10,12 +10,13 @@ class CashierSession extends Model
     use HasFactory;
 
     protected $fillable = [
-        'user_id', 
-        'branch_id', 
-        'shift', 
-        'start_time', 
-        'end_time', 
-        'status'
+        'user_id',
+        'branch_id',
+        'start_cash', // Pastikan ini ada
+        'start_time',
+        'end_time',
+        'status',
+        // 'shift', <--- Hapus ini jika sebelumnya ada
     ];
 
     public function user()
